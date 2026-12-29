@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Slice and Learn</title>
-<meta name="claude:search" content="A touch game for children aged 4 to 6. Slice jumping fruit to answer next number, next letter and addition questions, or tap pictures of fruit, animals, vegetables, colours and shapes in a quiz. Five levels, stars, combos and sound effects.">
+<meta name="claude:search" content="A touch game for children aged 4 to 6. Slice jumping fruit to answer next number, next letter and addition questions, or tap pictures of fruit, animals, vegetables, colours and shapes in a quiz. Ten progressively harder levels, shuffled question banks, stars, combos and sound effects.">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{margin:0;height:100%;overflow:hidden;background:#2bb3e8;font-family:"Trebuchet MS",ui-rounded,system-ui,sans-serif}
@@ -42,7 +42,7 @@ button{font-family:inherit;font-size:20px;font-weight:bold;border:0;border-radiu
 <div class="m">🐵</div>
 <h1>Slice and Learn</h1>
 <button data-m="slice">🍉 Numbers and letters</button>
-<button data-m="add">➕ Addition slice</button>
+<button data-m="add">➕ Maths slice</button>
 <button data-m="quiz">🐘 Picture quiz</button>
 <button id="reset">🔄 Start again from level 1</button>
 </div>
@@ -50,39 +50,103 @@ button{font-family:inherit;font-size:20px;font-weight:bold;border:0;border-radiu
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
 let W,H,mode,cur,fruits=[],bits=[],trail=[],streak=0,miss=0,wait=0,spoken='',last='',ac;
+const MAX_LEVEL=10;
 let save={stars:0,level:{slice:1,add:1,quiz:1}};
+let questionHistory={};
 try{save=JSON.parse(localStorage.getItem('sl'))||save}catch(e){}
+save.level=save.level||{};for(const m of ['slice','add','quiz'])save.level[m]=Math.max(1,Math.min(MAX_LEVEL,Math.floor(Number(save.level[m])||1)));
+try{questionHistory=JSON.parse(localStorage.getItem('slQuestionsV2'))||{}}catch(e){}
 function size(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',size);size();
-const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),pick=a=>a[rnd(0,a.length-1)],mix=a=>a.sort(()=>Math.random()-.5);
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),pick=a=>a[rnd(0,a.length-1)],mix=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
 function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=.85;u.pitch=1.3;speechSynthesis.speak(u)}catch(e){}}
 function tune(notes){try{ac=ac||new AudioContext();ac.resume();notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.09;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)})}catch(e){}}
 function confetti(){for(let i=0;i<140;i++)bits.push({x:rnd(0,W),y:rnd(-H*.4,H*.3),r:rnd(5,9),q:1,c:pick(['#ffd23f','#ff5d73','#8bd346','#b28dff','#fff','#ff7b39']),vx:rnd(-60,60),vy:rnd(-80,120),a:rnd(0,6)})}
 const list=s=>s.split(',').map(i=>i.split(' '));
 const SETS={
-fruit:list('🍎 apple,🍌 banana,🍇 grapes,🍊 orange,🍓 strawberry,🍉 watermelon,🥭 mango,🍍 pineapple'),
-animal:list('🐶 dog,🐱 cat,🐘 elephant,🦁 lion,🐮 cow,🐵 monkey,🦒 giraffe,🐸 frog'),
-vegetable:list('🥕 carrot,🌽 corn,🥔 potato,🥦 broccoli,🍆 brinjal,🧅 onion,🥒 cucumber'),
+fruit:list('🍎 apple,🍌 banana,🍇 grapes,🍊 orange,🍓 strawberry,🍉 watermelon,🥭 mango,🍍 pineapple,🍐 pear,🍑 peach,🍒 cherries,🥝 kiwi,🍋 lemon,🫐 blueberries'),
+animal:list('🐶 dog,🐱 cat,🐘 elephant,🦁 lion,🐮 cow,🐵 monkey,🦒 giraffe,🐸 frog,🐯 tiger,🐼 panda,🐰 rabbit,🐻 bear,🐴 horse,🐑 sheep,🐫 camel,🦓 zebra,🐧 penguin,🐢 turtle,🦆 duck,🐊 crocodile'),
+vegetable:list('🥕 carrot,🌽 corn,🥔 potato,🥦 broccoli,🍆 brinjal,🧅 onion,🥒 cucumber,🫑 capsicum,🧄 garlic,🥬 leafy_greens,🫛 peas'),
 colour:list('🔴 red,🔵 blue,🟢 green,🟡 yellow,🟣 purple,🟠 orange,🟤 brown,⚫ black'),
-shape:list('⭐ star,❤️ heart,🔺 triangle,🟦 square,🔵 circle,🔷 diamond')};
+shape:list('⭐ star,❤️ heart,🔺 triangle,🟦 square,🔵 circle,🔷 diamond'),
+vehicle:list('🚗 car,🚌 bus,🚆 train,✈️ aeroplane,🚲 bicycle,🚒 fire_engine,🚁 helicopter,🚜 tractor,🚢 ship,🚑 ambulance'),
+food:list('🍞 bread,🧀 cheese,🥚 egg,🍚 rice,🥛 milk,🍿 popcorn,🥨 pretzel,🥪 sandwich,🥞 pancakes,🍕 pizza'),
+object:list('✏️ pencil,📚 books,🕰️ clock,☂️ umbrella,🔑 key,🪥 toothbrush,✂️ scissors,🎒 backpack,💡 light_bulb,🧦 socks,👟 shoe,🧢 cap')};
 const CLUES=[
-list('🐮 says_moo,🐶 says_woof,🐱 says_meow,🦁 roars,🐸 says_ribbit,🦆 says_quack,🐝 says_buzz'),
-list('🐘 has_a_trunk,🦒 has_a_very_long_neck,🐝 makes_honey,🐮 gives_us_milk,🐑 gives_us_wool,🐟 breathes_under_water,🐫 lives_in_the_desert,🐧 is_a_bird_that_swims_but_cannot_fly')];
+ list('🐮 says_moo,🐶 says_woof,🐱 says_meow,🦁 roars,🐸 says_ribbit,🦆 says_quack,🐝 says_buzz,🐴 neighs,🐑 says_baa,🐔 clucks,🐷 oinks,🐍 hisses'),
+ list('🐘 has_a_trunk,🦒 has_a_very_long_neck,🐝 makes_honey,🐮 gives_us_milk,🐑 gives_us_wool,🐟 has_fins_and_swims,🐫 has_humps_and_lives_in_the_desert,🐧 is_a_bird_that_swims_but_cannot_fly,🐼 loves_to_eat_bamboo,🦓 looks_like_a_horse_with_black_and_white_stripes,🐢 has_a_hard_shell_on_its_back,🐰 has_long_ears_and_hops,🦋 has_colourful_wings_and_was_once_a_caterpillar,🐙 has_eight_arms,🦉 is_a_bird_that_hoots_at_night,🐊 has_a_long_snout_and_lives_near_rivers'),
+ list('🚑 takes_sick_people_to_hospital,🚒 carries_firefighters,🚜 helps_farmers_work_in_fields,🚆 travels_on_railway_tracks,🚲 has_two_wheels_and_pedals,✈️ carries_passengers_high_in_the_sky,🚢 carries_people_across_the_sea,🚁 flies_with_spinning_blades,🪥 cleans_your_teeth,☂️ keeps_you_dry_in_the_rain,🔑 opens_a_lock,🕰️ tells_the_time,✏️ is_used_to_write_and_draw,🎒 carries_school_supplies,🧦 goes_on_your_feet_before_shoes,💡 lights_up_a_room,✂️ cuts_paper,📚 contain_stories_to_read'),
+ list('🔺 has_three_sides,🟦 has_four_equal_sides_and_four_square_corners,🔵 has_no_corners,⭐ has_five_points,❤️ is_the_symbol_of_love,🍌 is_long_curved_and_yellow,🍍 has_a_spiky_skin_and_a_leafy_crown,🍉 is_green_outside_and_red_inside_with_seeds,🥕 is_an_orange_root_vegetable,🌽 has_rows_of_yellow_kernels,🧅 has_layers_and_can_make_you_cry_when_cut,🥦 looks_like_a_little_green_tree,🍇 grows_in_bunches_on_a_vine,🍋 is_a_sour_yellow_fruit'),
+ list('🦓 has_stripes_but_is_not_a_big_cat,🦒 can_reach_leaves_high_in_trees_with_its_neck,🐢 carries_its_home_on_its_back,🐘 can_pick_up_food_using_its_nose,🐝 visits_flowers_and_lives_in_a_hive,🐧 has_flippers_and_walks_upright,🐫 stores_fat_in_its_hump,🐙 lives_in_the_ocean_and_can_squirt_ink,🐑 has_a_thick_coat_that_can_be_made_into_yarn,🦉 can_turn_its_head_far_around_and_is_often_active_at_night'),
+ list('🚁 can_lift_off_the_ground_without_a_runway,🚢 floats_and_carries_heavy_cargo_across_oceans,🚜 pulls_tools_across_farmland,🚆 carries_passengers_in_connected_coaches,🚒 has_a_hose_for_putting_out_fires,🚑 carries_medical_equipment_to_an_emergency,🚲 moves_when_you_push_its_pedals,✈️ has_wings_and_needs_a_runway_to_take_off'),
+ list('🕰️ shows_hours_and_minutes,🔑 fits_into_a_keyhole,☂️ folds_up_and_opens_above_your_head,🪥 has_small_bristles_and_a_handle,✂️ has_two_blades_that_move_together,✏️ leaves_a_mark_that_can_be_erased,🎒 has_straps_and_can_hold_your_lunchbox,💡 changes_electricity_into_light,🧦 is_worn_inside_a_shoe,📚 have_pages_and_covers'),
+ list('🍍 has_rough_skin_and_a_tuft_of_leaves_on_top,🍉 is_a_large_fruit_with_juicy_red_flesh,🍋 is_often_squeezed_to_make_a_sour_drink,🍇 consists_of_many_small_fruits_in_one_bunch,🍌 needs_its_long_yellow_peel_removed,🥕 grows_underground_and_is_often_orange,🌽 has_kernels_that_can_become_popcorn,🧅 has_many_edible_layers,🥦 has_tiny_green_flower_buds,🧄 has_cloves_inside_a_bulb')
+];
 function level(){return save.level[mode]}
-function make(){
- const l=level()-1;let q,ans,opts,dots='',say;
- if(mode==='quiz'){
-  const n=l<2?3:4;
-  if(l<2){const k=pick(l?['vegetable','shape','animal']:['fruit','animal','colour']),s=mix([...SETS[k]]).slice(0,n);q=`Find the ${k==='colour'?'colour ':''}${s[0][1]}`;ans=s[0][0];opts=s.map(i=>i[0])}
-  else if(l===2){const k=pick(['fruit','animal','vegetable']);q=`Which one is ${k==='vegetable'?'a':k==='animal'?'an':'a'} ${k}?`;ans=pick(SETS[k])[0];opts=[ans,...mix(['fruit','animal','vegetable'].filter(o=>o!==k).flatMap(o=>SETS[o])).slice(0,n-1).map(i=>i[0])]}
-  else{const s=mix([...CLUES[l-3]]).slice(0,n);q=`Which one ${s[0][1].replace(/_/g,' ')}?`;ans=s[0][0];opts=s.map(i=>i[0])}
+function questionBank(m,L){
+ const bank=[],seen=new Set();
+ const add=(q,ans,extra={})=>{if(!seen.has(q)){seen.add(q);bank.push({q,ans,...extra})}};
+ const letter=i=>String.fromCharCode(65+i);
+ if(m==='slice'){
+  const max=[10,15,20,30,40,50,65,80,100,120][L-1],letters=L<3?12:26;
+  for(let n=1;n<max;n++)add(`What comes after ${n}?`,n+1);
+  for(let i=0;i<letters-1;i++)add(`What comes after ${letter(i)}?`,letter(i+1));
+  if(L>=2){for(let n=2;n<=max;n++)add(`What comes before ${n}?`,n-1);for(let i=1;i<letters;i++)add(`What comes before ${letter(i)}?`,letter(i-1))}
+  if(L>=3){for(let n=1;n<=max-2;n++)add(`${n}, ?, ${n+2}`,n+1,{say:`What number comes between ${n} and ${n+2}?`});for(let i=0;i<24;i++)add(`${letter(i)}, ?, ${letter(i+2)}`,letter(i+1),{say:`What letter comes between ${letter(i)} and ${letter(i+2)}?`})}
+  if(L>=5)for(const step of (L<7?[2]:L<9?[2,5]:[2,3,5,10]))for(let n=1;n+3*step<=max;n++)add(`${n}, ${n+step}, ${n+2*step}, ?`,n+3*step,{say:`What comes next: ${n}, ${n+step}, ${n+2*step}?`,step});
+  if(L>=7)for(const step of (L<9?[2,5]:[2,3,5,10]))for(let n=1+3*step;n<=max;n++)add(`${n}, ${n-step}, ${n-2*step}, ?`,n-3*step,{say:`What comes next: ${n}, ${n-step}, ${n-2*step}?`,step});
+ }else if(m==='add'){
+  const max=[8,10,12,15,18,20,24,28,35,40][L-1];
+  for(let a=1;a<max;a++)for(let b=a;a+b<=max;b++){
+   const sum=a+b;if(L>=3&&sum<Math.floor(max*.45))continue;
+   const dots=L<=2?'🔴'.repeat(a)+' ➕ '+'🔵'.repeat(b):'';
+   add(`${a} + ${b} = ?`,sum,{say:`What is ${a} plus ${b}?`,dots});
+   if(L>=4&&a!==b)add(`${b} + ${a} = ?`,sum,{say:`What is ${b} plus ${a}?`});
+   if(L>=5)add(`${sum} − ${a} = ?`,b,{say:`What is ${sum} minus ${a}?`});
+   if(L>=6&&a!==b)add(`${sum} − ${b} = ?`,a,{say:`What is ${sum} minus ${b}?`});
+   if(L>=7)add(`${a} + ? = ${sum}`,b,{say:`What number plus ${a} equals ${sum}?`});
+   if(L>=9)add(`${sum} − ? = ${b}`,a,{say:`What number do you subtract from ${sum} to get ${b}?`});
+  }
  }else{
-  if(mode==='add'){const [lo,hi]=[[2,4],[5,6],[7,8],[9,10],[11,15]][l],t=rnd(lo,hi),a=rnd(1,t-1),b=t-a;q=`${a} + ${b} = ?`;say=`What is ${a} plus ${b}?`;ans=t;if(l<3)dots='🔴'.repeat(a)+' ➕ '+'🔵'.repeat(b)}
-  else if(Math.random()<.5){const n=rnd(...[[1,4],[5,10],[11,20],[21,50],[51,98]][l]);q=`What comes after ${n}?`;ans=n+1}
-  else{const i=rnd(l*5,l*5+4),c=n=>String.fromCharCode(65+n);q=`What comes after ${c(i)}?`;ans=c(i+1)}
-  const set=new Set([ans]);while(set.size<(l<2?3:4))set.add(typeof ans==='number'?Math.max(1,ans+rnd(-3,3)):String.fromCharCode(Math.min(90,Math.max(65,ans.charCodeAt(0)+rnd(-3,3)))));opts=[...set];
+  const groups=L<=2?['fruit','animal','colour','shape']:L<=4?['fruit','animal','vegetable','colour','shape','vehicle','food','object']:Object.keys(SETS);
+  const all=groups.flatMap(k=>SETS[k].map(i=>i[0]));
+  if(L<=6)for(const k of groups)for(const [emoji,name] of SETS[k]){
+   const wrong=L<=2?SETS[k].map(i=>i[0]):k==='colour'||k==='shape'?SETS[k].map(i=>i[0]):[...SETS[k].map(i=>i[0]),...all];
+   add(`Find the ${k==='colour'?'colour ':''}${name.replace(/_/g,' ')}`,emoji,{wrong});
+  }
+  if(L>=3)for(let i=L>=9?3:L>=7?1:0;i<Math.min(CLUES.length,L-2);i++)for(const [emoji,clue] of CLUES[i]){
+   // Clue distractors are chosen from the same clue group, not unrelated objects.
+   add(`Which one ${clue.replace(/_/g,' ')}?`,emoji,{wrong:CLUES[i].map(o=>o[0])});
+  }
+  if(L===7)for(const k of ['vehicle','food','object','vegetable','animal','fruit'])for(const [emoji,name] of SETS[k]){
+   add(`Can you spot the ${name.replace(/_/g,' ')}?`,emoji,{wrong:SETS[k].map(o=>o[0])});
+  }
  }
- if(q===last)return make();
+ return bank;
+}
+function nextQuestion(m,L){
+ const bank=questionBank(m,L),key=m+':'+L,used=new Set(Array.isArray(questionHistory[key])?questionHistory[key]:[]);
+ let available=bank.filter(o=>!used.has(o.q));
+ if(!available.length){used.clear();available=bank.filter(o=>o.q!==last)}
+ const recentKey=m+':recent',recent=Array.isArray(questionHistory[recentKey])?questionHistory[recentKey]:[];
+ const fresh=available.filter(o=>o.q!==last&&!recent.includes(o.q));
+ const nonLast=available.filter(o=>o.q!==last);
+ const selected=pick(fresh.length?fresh:nonLast.length?nonLast:available);
+ questionHistory[recentKey]=[...recent,selected.q].slice(-15);
+ used.add(selected.q);questionHistory[key]=[...used];
+ try{localStorage.setItem('slQuestionsV2',JSON.stringify(questionHistory))}catch(e){}
+ return selected;
+}
+function choices(question,L,m){
+ const n=L<3?3:4,ans=question.ans;
+ if(m==='quiz')return mix([ans,...mix([...new Set(question.wrong.filter(o=>o!==ans))]).slice(0,n-1)]);
+ const pool=[];
+ if(typeof ans==='number'){const step=question.step||1;for(let d=1;d<=5;d++)for(const s of [-1,1]){const v=ans+s*d*step;if(v>=0)pool.push(v)}}
+ else for(let i=0;i<26;i++)if(i!==ans.charCodeAt(0)-65&&Math.abs(i-(ans.charCodeAt(0)-65))<=5)pool.push(String.fromCharCode(65+i));
+ return mix([ans,...mix([...new Set(pool)]).slice(0,n-1)]);
+}
+function make(){
+ const L=level(),question=nextQuestion(mode,L),{q,ans,dots='',say}=question,opts=choices(question,L,mode);
  last=q;cur={ans,done:false};spoken=say||q;$('text').textContent=q;$('dots').textContent=dots;$('cheer').textContent='';speak(spoken);mix(opts);hud();
  $('pics').style.display=mode==='quiz'?'grid':'none';$('pics').innerHTML='';
  if(mode==='quiz')opts.forEach(o=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>{if(cur.done)return;if(o===ans){b.className='yes';win(W/2,H*.55,'#ffd23f')}else{b.className='no';b.disabled=true;oops()}};$('pics').append(b)});
@@ -92,12 +156,12 @@ function launch(v){
  const n=v.length,r=Math.min(W/(n*2.5),54),g=H*(.2+.025*level());
  fruits=v.map((v,i)=>({v,r,g,x:W*(i+.5)/n,y:H+r+i*40,vx:rnd(-6,6),vy:-Math.sqrt(2*g*H*(.55+Math.random()*.13)),c:pick(['#ff5d73','#ffa62b','#8bd346','#b28dff','#ff7b39']),a:0,shake:0}));
 }
-function hud(){$('info').textContent=`⭐ ${save.stars}   Level ${level()} of 5   ${streak>1?'🔥 '+streak:''}`}
+function hud(){$('info').textContent=`⭐ ${save.stars}   Level ${level()} of ${MAX_LEVEL}   ${streak>1?'🔥 '+streak:''}`}
 function burst(px,py,c,n){for(let i=0;i<n;i++)bits.push({x:px,y:py,r:rnd(4,9),c,vx:rnd(-260,260),vy:rnd(-360,120),a:0})}
 function win(px,py,c){
  cur.done=true;save.stars++;streak++;miss=0;wait=1.8;burst(px,py,c,30);if(mode==='quiz')confetti();else tune([523,659,784]);
  let msg=pick(['Super!','Yay!','Great slice!','Wow!','You did it!']);
- if(streak%3===0&&level()<5){save.level[mode]++;msg='Level up! 🏆';if(mode!=='quiz')tune([523,659,784,1047,784,1047]);for(let i=0;i<5;i++)burst(rnd(0,W),rnd(H*.2,H*.6),pick(['#ffd23f','#ff5d73','#fff']),18);wait=2.6}
+ if(streak%3===0&&level()<MAX_LEVEL){save.level[mode]++;msg='Level up! 🏆';if(mode!=='quiz')tune([523,659,784,1047,784,1047]);for(let i=0;i<5;i++)burst(rnd(0,W),rnd(H*.2,H*.6),pick(['#ffd23f','#ff5d73','#fff']),18);wait=2.6}
  $('cheer').textContent='🐵 '+msg;speak(mode==='quiz'?'Yay! That’s correct!':msg);hud();
  try{localStorage.setItem('sl',JSON.stringify(save))}catch(e){}
 }
@@ -140,7 +204,7 @@ requestAnimationFrame(loop);
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;streak=miss=0;$('start').style.display='none';size();make()});
 $('home').onclick=()=>{clearTimeout(over);fruits=[];bits=[];wait=0;$('pics').style.display='none';$('cheer').textContent='';$('start').style.display='flex'};
 $('say').onclick=()=>speak(spoken);
-$('reset').onclick=()=>{save={stars:0,level:{slice:1,add:1,quiz:1}};streak=miss=0;try{localStorage.removeItem('sl')}catch(e){}$('reset').textContent='✅ Back to level 1';setTimeout(()=>$('reset').textContent='🔄 Start again from level 1',1500)};
+$('reset').onclick=()=>{save={stars:0,level:{slice:1,add:1,quiz:1}};streak=miss=0;questionHistory={};last='';try{localStorage.removeItem('sl');localStorage.removeItem('slQuestionsV2')}catch(e){}$('reset').textContent='✅ Back to level 1';setTimeout(()=>$('reset').textContent='🔄 Start again from level 1',1500)};
 </script>
 </body>
 </html>
