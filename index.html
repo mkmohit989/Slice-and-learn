@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Slice and Learn</title>
+<meta name="claude:search" content="A touch game for children aged 4 to 6. Slice jumping fruit to answer next number, next letter and addition questions, or tap pictures of fruit, animals, vegetables, colours and shapes in a quiz. Five levels, stars, combos and sound effects.">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{margin:0;height:100%;overflow:hidden;background:#2bb3e8;font-family:"Trebuchet MS",ui-rounded,system-ui,sans-serif}
+#app{position:relative;height:100%;color:#12355b;user-select:none;-webkit-user-select:none;background:linear-gradient(#2bb3e8 55%,#a8e6ff 80%,#6cc24a 80%)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+header{position:absolute;top:8px;left:10px;right:10px;text-align:center;pointer-events:none}
+#q{background:#fff;border-radius:22px;padding:12px;font-size:clamp(24px,7vw,40px);font-weight:bold;box-shadow:0 5px 0 #12355b}
+#dots{font-size:20px;min-height:24px}
+#info{margin-top:10px;font-size:20px;font-weight:bold;color:#fff}
+button{font-family:inherit;font-size:20px;font-weight:bold;border:0;border-radius:18px;padding:14px 18px;background:#ffd23f;color:#12355b;box-shadow:0 5px 0 #b8860b}
+#say{position:absolute;bottom:12px;right:12px}
+#home{position:absolute;bottom:12px;left:12px}
+#pics{position:absolute;left:16px;right:16px;top:38%;display:none;grid-template-columns:1fr 1fr;gap:16px}
+#pics button{background:#fff;font-size:clamp(56px,18vw,96px);padding:16px 0}
+#pics .no{animation:w .4s;opacity:.35}
+#pics .yes{animation:p .5s infinite alternate;background:#d6ffc9}
+@keyframes w{25%{transform:translateX(-10px)}75%{transform:translateX(10px)}}
+@keyframes p{to{transform:scale(1.1)}}
+#cheer{position:absolute;top:45%;left:0;right:0;text-align:center;font-size:48px;font-weight:bold;color:#fff;text-shadow:0 4px 0 #12355b;pointer-events:none}
+#start{position:absolute;inset:0;background:#2bb3e8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+#start h1{font-size:42px;margin:0;color:#fff;text-shadow:0 4px 0 #12355b}
+#start .m{font-size:72px;animation:p .7s infinite alternate}
+#start button{width:min(300px,85%);font-size:22px}
+@media (prefers-reduced-motion:reduce){#start .m,#pics .yes{animation:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="c"></canvas>
+<header><div id="q"><span id="text"></span><div id="dots"></div></div><div id="info"></div></header>
+<div id="pics"></div>
+<div id="cheer"></div>
+<button id="home">🏠</button><button id="say">🔊 Again</button>
+<div id="start">
+<div class="m">🐵</div>
+<h1>Slice and Learn</h1>
+<button data-m="slice">🍉 Numbers and letters</button>
+<button data-m="add">➕ Addition slice</button>
+<button data-m="quiz">🐘 Picture quiz</button>
+<button id="reset">🔄 Start again from level 1</button>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
+let W,H,mode,cur,fruits=[],bits=[],trail=[],streak=0,miss=0,wait=0,spoken='',last='',ac;
+let save={stars:0,level:{slice:1,add:1,quiz:1}};
+try{save=JSON.parse(localStorage.getItem('sl'))||save}catch(e){}
+function size(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',size);size();
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)),pick=a=>a[rnd(0,a.length-1)],mix=a=>a.sort(()=>Math.random()-.5);
+function speak(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=.85;u.pitch=1.3;speechSynthesis.speak(u)}catch(e){}}
+function tune(notes){try{ac=ac||new AudioContext();ac.resume();notes.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.09;o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)})}catch(e){}}
+function confetti(){for(let i=0;i<140;i++)bits.push({x:rnd(0,W),y:rnd(-H*.4,H*.3),r:rnd(5,9),q:1,c:pick(['#ffd23f','#ff5d73','#8bd346','#b28dff','#fff','#ff7b39']),vx:rnd(-60,60),vy:rnd(-80,120),a:rnd(0,6)})}
+const list=s=>s.split(',').map(i=>i.split(' '));
+const SETS={
+fruit:list('🍎 apple,🍌 banana,🍇 grapes,🍊 orange,🍓 strawberry,🍉 watermelon,🥭 mango,🍍 pineapple'),
+animal:list('🐶 dog,🐱 cat,🐘 elephant,🦁 lion,🐮 cow,🐵 monkey,🦒 giraffe,🐸 frog'),
+vegetable:list('🥕 carrot,🌽 corn,🥔 potato,🥦 broccoli,🍆 brinjal,🧅 onion,🥒 cucumber'),
+colour:list('🔴 red,🔵 blue,🟢 green,🟡 yellow,🟣 purple,🟠 orange,🟤 brown,⚫ black'),
+shape:list('⭐ star,❤️ heart,🔺 triangle,🟦 square,🔵 circle,🔷 diamond')};
+const CLUES=[
+list('🐮 says_moo,🐶 says_woof,🐱 says_meow,🦁 roars,🐸 says_ribbit,🦆 says_quack,🐝 says_buzz'),
+list('🐘 has_a_trunk,🦒 has_a_very_long_neck,🐝 makes_honey,🐮 gives_us_milk,🐑 gives_us_wool,🐟 breathes_under_water,🐫 lives_in_the_desert,🐧 is_a_bird_that_swims_but_cannot_fly')];
+function level(){return save.level[mode]}
+function make(){
+ const l=level()-1;let q,ans,opts,dots='',say;
+ if(mode==='quiz'){
+  const n=l<2?3:4;
+  if(l<2){const k=pick(l?['vegetable','shape','animal']:['fruit','animal','colour']),s=mix([...SETS[k]]).slice(0,n);q=`Find the ${k==='colour'?'colour ':''}${s[0][1]}`;ans=s[0][0];opts=s.map(i=>i[0])}
+  else if(l===2){const k=pick(['fruit','animal','vegetable']);q=`Which one is ${k==='vegetable'?'a':k==='animal'?'an':'a'} ${k}?`;ans=pick(SETS[k])[0];opts=[ans,...mix(['fruit','animal','vegetable'].filter(o=>o!==k).flatMap(o=>SETS[o])).slice(0,n-1).map(i=>i[0])]}
+  else{const s=mix([...CLUES[l-3]]).slice(0,n);q=`Which one ${s[0][1].replace(/_/g,' ')}?`;ans=s[0][0];opts=s.map(i=>i[0])}
+ }else{
+  if(mode==='add'){const [lo,hi]=[[2,4],[5,6],[7,8],[9,10],[11,15]][l],t=rnd(lo,hi),a=rnd(1,t-1),b=t-a;q=`${a} + ${b} = ?`;say=`What is ${a} plus ${b}?`;ans=t;if(l<3)dots='🔴'.repeat(a)+' ➕ '+'🔵'.repeat(b)}
+  else if(Math.random()<.5){const n=rnd(...[[1,4],[5,10],[11,20],[21,50],[51,98]][l]);q=`What comes after ${n}?`;ans=n+1}
+  else{const i=rnd(l*5,l*5+4),c=n=>String.fromCharCode(65+n);q=`What comes after ${c(i)}?`;ans=c(i+1)}
+  const set=new Set([ans]);while(set.size<(l<2?3:4))set.add(typeof ans==='number'?Math.max(1,ans+rnd(-3,3)):String.fromCharCode(Math.min(90,Math.max(65,ans.charCodeAt(0)+rnd(-3,3)))));opts=[...set];
+ }
+ if(q===last)return make();
+ last=q;cur={ans,done:false};spoken=say||q;$('text').textContent=q;$('dots').textContent=dots;$('cheer').textContent='';speak(spoken);mix(opts);hud();
+ $('pics').style.display=mode==='quiz'?'grid':'none';$('pics').innerHTML='';
+ if(mode==='quiz')opts.forEach(o=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>{if(cur.done)return;if(o===ans){b.className='yes';win(W/2,H*.55,'#ffd23f')}else{b.className='no';b.disabled=true;oops()}};$('pics').append(b)});
+ else launch(opts);
+}
+function launch(v){
+ const n=v.length,r=Math.min(W/(n*2.5),54),g=H*(.2+.025*level());
+ fruits=v.map((v,i)=>({v,r,g,x:W*(i+.5)/n,y:H+r+i*40,vx:rnd(-6,6),vy:-Math.sqrt(2*g*H*(.55+Math.random()*.13)),c:pick(['#ff5d73','#ffa62b','#8bd346','#b28dff','#ff7b39']),a:0,shake:0}));
+}
+function hud(){$('info').textContent=`⭐ ${save.stars}   Level ${level()} of 5   ${streak>1?'🔥 '+streak:''}`}
+function burst(px,py,c,n){for(let i=0;i<n;i++)bits.push({x:px,y:py,r:rnd(4,9),c,vx:rnd(-260,260),vy:rnd(-360,120),a:0})}
+function win(px,py,c){
+ cur.done=true;save.stars++;streak++;miss=0;wait=1.8;burst(px,py,c,30);if(mode==='quiz')confetti();else tune([523,659,784]);
+ let msg=pick(['Super!','Yay!','Great slice!','Wow!','You did it!']);
+ if(streak%3===0&&level()<5){save.level[mode]++;msg='Level up! 🏆';if(mode!=='quiz')tune([523,659,784,1047,784,1047]);for(let i=0;i<5;i++)burst(rnd(0,W),rnd(H*.2,H*.6),pick(['#ffd23f','#ff5d73','#fff']),18);wait=2.6}
+ $('cheer').textContent='🐵 '+msg;speak(mode==='quiz'?'Yay! That’s correct!':msg);hud();
+ try{localStorage.setItem('sl',JSON.stringify(save))}catch(e){}
+}
+let over;
+function oops(){streak=0;cur.done=true;wait=0;fruits=[];$('pics').style.display='none';$('cheer').textContent='Better luck next time!';if(mode==='quiz')speak('No, that’s not correct. Better luck next time');else{tune([220,165]);speak('Better luck next time')}hud();over=setTimeout(()=>$('home').onclick(),3500)}
+function hit(a,b){
+ for(const f of fruits){
+  if(cur.done)return;
+  const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((f.x-a.x)*dx+(f.y-a.y)*dy)/(dx*dx+dy*dy||1)));
+  if(Math.hypot(f.x-a.x-t*dx,f.y-a.y-t*dy)>f.r)continue;
+  if(f.v===cur.ans){for(const s of[-1,1])bits.push({x:f.x,y:f.y,r:f.r,c:f.c,s,vx:s*110,vy:-150,a:0});win(f.x,f.y,f.c);fruits=[]}
+  else if(f.shake<=0){f.shake=.7;oops()}
+ }
+}
+let down=null;
+const pt=e=>{const b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top,t:performance.now()}};
+cv.onpointerdown=e=>{down=pt(e);trail=[down];hit(down,down)};
+cv.onpointermove=e=>{if(!down)return;const p=pt(e);hit(down,p);down=p;trail.push(p)};
+cv.onpointerup=cv.onpointercancel=()=>down=null;
+function circle(f){x.fillStyle=f.c;if(f.q){x.fillRect(-f.r,-f.r/2,f.r*2,f.r);return}x.beginPath();if(f.s)x.arc(0,0,f.r,f.s<0?1.57:-1.57,f.s<0?4.71:1.57);else x.arc(0,0,f.r,0,7);x.fill()}
+let prev=performance.now();
+function loop(now){
+ const dt=Math.min(.033,(now-prev)/1000);prev=now;x.clearRect(0,0,W,H);
+ for(const f of fruits){
+  f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.shake-=dt;
+  x.save();x.translate(f.x+(f.shake>0?Math.sin(now/30)*9:0),f.y);circle(f);
+  x.fillStyle='#2f8f4e';x.beginPath();x.ellipse(10,-f.r,16,8,-.6,0,7);x.fill();
+  x.fillStyle='#fff';x.beginPath();x.arc(0,0,f.r*.68,0,7);x.fill();
+  x.fillStyle='#12355b';x.font=`bold ${f.r*.8}px Trebuchet MS,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(f.v,0,3);x.restore();
+ }
+ if(fruits.length&&fruits.every(f=>f.vy>0&&f.y>H+f.r)){launch(mix(fruits.map(f=>f.v)));speak(spoken)}
+ for(const b of bits){b.vy+=520*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=dt*3*(b.s||1);x.save();x.translate(b.x,b.y);x.rotate(b.a);circle(b);x.restore()}
+ bits=bits.filter(b=>b.y<H+90);
+ trail=trail.filter(p=>now-p.t<160);
+ x.strokeStyle='#fff';x.lineWidth=9;x.lineCap='round';x.beginPath();trail.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y));x.stroke();
+ if(wait>0&&(wait-=dt)<=0)make();
+ requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;streak=miss=0;$('start').style.display='none';size();make()});
+$('home').onclick=()=>{clearTimeout(over);fruits=[];bits=[];wait=0;$('pics').style.display='none';$('cheer').textContent='';$('start').style.display='flex'};
+$('say').onclick=()=>speak(spoken);
+$('reset').onclick=()=>{save={stars:0,level:{slice:1,add:1,quiz:1}};streak=miss=0;try{localStorage.removeItem('sl')}catch(e){}$('reset').textContent='✅ Back to level 1';setTimeout(()=>$('reset').textContent='🔄 Start again from level 1',1500)};
+</script>
+</body>
+</html>
