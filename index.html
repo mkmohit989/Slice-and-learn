@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Slice and Learn</title>
-<meta name="claude:search" content="A touch game for children aged 4 to 6. Slice jumping fruit to answer next number, next letter and addition questions, or tap pictures of fruit, animals, vegetables, colours and shapes in a quiz. Ten progressively harder levels, shuffled question banks, stars, combos and sound effects.">
+<meta name="claude:search" content="A touch game for children aged 4 to 6. Slice jumping fruit to answer next number, next letter and addition questions, or tap pictures of fruit, animals, vegetables, colours and shapes in a quiz. Includes a numbered balloon-pop game. Ten progressively harder levels, shuffled question banks, stars, combos and sound effects.">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html,body{margin:0;height:100%;overflow:hidden;background:#2bb3e8;font-family:"Trebuchet MS",ui-rounded,system-ui,sans-serif}
@@ -27,7 +27,9 @@ button{font-family:inherit;font-size:20px;font-weight:bold;border:0;border-radiu
 #start{position:absolute;inset:0;background:#2bb3e8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
 #start h1{font-size:42px;margin:0;color:#fff;text-shadow:0 4px 0 #12355b}
 #start .m{font-size:72px;animation:p .7s infinite alternate}
-#start button{width:min(300px,85%);font-size:22px}
+#start button{width:min(300px,85%);font-size:22px;flex-shrink:0}
+#start{overflow-y:auto;gap:12px;padding:12px 0;box-sizing:border-box}
+@media(max-height:620px){#start{gap:9px;justify-content:safe center}#start .m{font-size:46px}#start h1{font-size:32px}#start button{font-size:18px;padding:10px 12px}}
 @media (prefers-reduced-motion:reduce){#start .m,#pics .yes{animation:none}}
 </style>
 </head>
@@ -44,6 +46,7 @@ button{font-family:inherit;font-size:20px;font-weight:bold;border:0;border-radiu
 <button data-m="slice">🍉 Numbers and letters</button>
 <button data-m="add">➕ Maths slice</button>
 <button data-m="quiz">🐘 Picture quiz</button>
+<button data-m="balloon" style="background:#ff9dc3;box-shadow:0 5px 0 #c44e80">🎈 Balloon pop</button>
 <button id="reset">🔄 Start again from level 1</button>
 </div>
 </div>
@@ -51,10 +54,10 @@ button{font-family:inherit;font-size:20px;font-weight:bold;border:0;border-radiu
 const $=id=>document.getElementById(id),cv=$('c'),x=cv.getContext('2d');
 let W,H,mode,cur,fruits=[],bits=[],trail=[],streak=0,miss=0,wait=0,spoken='',last='',ac;
 const MAX_LEVEL=10;
-let save={stars:0,level:{slice:1,add:1,quiz:1}};
+let save={stars:0,level:{slice:1,add:1,quiz:1,balloon:1}};
 let questionHistory={};
 try{save=JSON.parse(localStorage.getItem('sl'))||save}catch(e){}
-save.level=save.level||{};for(const m of ['slice','add','quiz'])save.level[m]=Math.max(1,Math.min(MAX_LEVEL,Math.floor(Number(save.level[m])||1)));
+save.level=save.level||{};for(const m of ['slice','add','quiz','balloon'])save.level[m]=Math.max(1,Math.min(MAX_LEVEL,Math.floor(Number(save.level[m])||1)));
 try{questionHistory=JSON.parse(localStorage.getItem('slQuestionsV2'))||{}}catch(e){}
 function size(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;x.setTransform(d,0,0,d,0,0)}
 addEventListener('resize',size);size();
@@ -95,6 +98,18 @@ function questionBank(m,L){
   if(L>=3){for(let n=1;n<=max-2;n++)add(`${n}, ?, ${n+2}`,n+1,{say:`What number comes between ${n} and ${n+2}?`});for(let i=0;i<24;i++)add(`${letter(i)}, ?, ${letter(i+2)}`,letter(i+1),{say:`What letter comes between ${letter(i)} and ${letter(i+2)}?`})}
   if(L>=5)for(const step of (L<7?[2]:L<9?[2,5]:[2,3,5,10]))for(let n=1;n+3*step<=max;n++)add(`${n}, ${n+step}, ${n+2*step}, ?`,n+3*step,{say:`What comes next: ${n}, ${n+step}, ${n+2*step}?`,step});
   if(L>=7)for(const step of (L<9?[2,5]:[2,3,5,10]))for(let n=1+3*step;n<=max;n++)add(`${n}, ${n-step}, ${n-2*step}, ?`,n-3*step,{say:`What comes next: ${n}, ${n-step}, ${n-2*step}?`,step});
+ }else if(m==='balloon'){
+  const max=[10,15,20,30,40,50,65,80,100,120][L-1];
+  if(L<=2)for(let n=0;n<=max;n++)add(`Pop number ${n}`,n,{say:`Pop the balloon with number ${n}`});
+  for(let n=L<3?0:Math.floor(max*.25);n<max;n++)add(`What comes after ${n}?`,n+1);
+  if(L>=2)for(let n=L<3?2:Math.max(2,Math.floor(max*.25));n<=max;n++)add(`What comes before ${n}?`,n-1);
+  if(L>=3)for(let n=Math.floor(max*.25);n<=max-2;n++)add(`${n}, ?, ${n+2}`,n+1,{say:`Pop the number between ${n} and ${n+2}`});
+  if(L>=4)for(let a=1;a<=Math.floor(max/3);a++)for(let b=a;b<=Math.floor(max/2)&&a+b<=max;b++){
+   add(`${a} + ${b} = ?`,a+b,{say:`Pop the answer to ${a} plus ${b}`});
+   if(L>=6)add(`${a+b} − ${a} = ?`,b,{say:`Pop the answer to ${a+b} minus ${a}`});
+  }
+  if(L>=5)for(const step of L<7?[2]:L<9?[2,5]:[2,3,5,10])for(let n=1;n+3*step<=max;n++)add(`${n}, ${n+step}, ${n+2*step}, ?`,n+3*step,{step,say:`Pop the next number: ${n}, ${n+step}, ${n+2*step}`});
+  if(L>=7)for(const step of L<9?[2,5]:[2,3,5,10])for(let n=1+3*step;n<=max;n++)add(`${n}, ${n-step}, ${n-2*step}, ?`,n-3*step,{step,say:`Pop the next number: ${n}, ${n-step}, ${n-2*step}`});
  }else if(m==='add'){
   const max=[8,10,12,15,18,20,24,28,35,40][L-1];
   for(let a=1;a<max;a++)for(let b=a;a+b<=max;b++){
@@ -138,7 +153,7 @@ function nextQuestion(m,L){
  return selected;
 }
 function choices(question,L,m){
- const n=L<3?3:4,ans=question.ans;
+ const n=L<3?3:m==='balloon'&&L>=7?5:4,ans=question.ans;
  if(m==='quiz')return mix([ans,...mix([...new Set(question.wrong.filter(o=>o!==ans))]).slice(0,n-1)]);
  const pool=[];
  if(typeof ans==='number'){const step=question.step||1;for(let d=1;d<=5;d++)for(const s of [-1,1]){const v=ans+s*d*step;if(v>=0)pool.push(v)}}
@@ -147,12 +162,24 @@ function choices(question,L,m){
 }
 function make(){
  const L=level(),question=nextQuestion(mode,L),{q,ans,dots='',say}=question,opts=choices(question,L,mode);
- last=q;cur={ans,done:false};spoken=say||q;$('text').textContent=q;$('dots').textContent=dots;$('cheer').textContent='';speak(spoken);mix(opts);hud();
+ last=q;cur={ans,done:false};spoken=say||q;$('text').textContent=q;$('dots').textContent=dots||(mode==='balloon'?'🎈 Tap the correct balloon!':'');$('cheer').textContent='';speak(spoken);mix(opts);hud();
  $('pics').style.display=mode==='quiz'?'grid':'none';$('pics').innerHTML='';
  if(mode==='quiz')opts.forEach(o=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>{if(cur.done)return;if(o===ans){b.className='yes';win(W/2,H*.55,'#ffd23f')}else{b.className='no';b.disabled=true;oops()}};$('pics').append(b)});
  else launch(opts);
 }
+function balloonBounds(r){
+ const head=document.querySelector('header').getBoundingClientRect(),canvas=cv.getBoundingClientRect();
+ const top=Math.min(H*.62,Math.max(H*.22,head.bottom-canvas.top+1.3*r+10));
+ const bottom=Math.max(top+10,H-64-1.9*r);
+ return {top,bottom};
+}
 function launch(v){
+ if(mode==='balloon'){
+  const n=v.length,r=Math.min(W/(n*2.55),H*.075,49),{top,bottom}=balloonBounds(r),span=bottom-top;
+  const colors=mix(['#ef467b','#ff9b39','#35b976','#8e6feb','#19a5d5','#edca36']);
+  fruits=v.map((value,i)=>({v:value,r,g:0,x:W*(i+.5)/n,baseX:W*(i+.5)/n,y:top+span*(.18+.7*(i+.5)/n),vx:0,vy:-H*(.040+.008*level()),c:colors[i],phase:Math.random()*Math.PI*2,shake:0,balloon:true}));
+  return;
+ }
  const n=v.length,r=Math.min(W/(n*2.5),54),g=H*(.2+.025*level());
  fruits=v.map((v,i)=>({v,r,g,x:W*(i+.5)/n,y:H+r+i*40,vx:rnd(-6,6),vy:-Math.sqrt(2*g*H*(.55+Math.random()*.13)),c:pick(['#ff5d73','#ffa62b','#8bd346','#b28dff','#ff7b39']),a:0,shake:0}));
 }
@@ -160,39 +187,61 @@ function hud(){$('info').textContent=`⭐ ${save.stars}   Level ${level()} of ${
 function burst(px,py,c,n){for(let i=0;i<n;i++)bits.push({x:px,y:py,r:rnd(4,9),c,vx:rnd(-260,260),vy:rnd(-360,120),a:0})}
 function win(px,py,c){
  cur.done=true;save.stars++;streak++;miss=0;wait=1.8;burst(px,py,c,30);if(mode==='quiz')confetti();else tune([523,659,784]);
- let msg=pick(['Super!','Yay!','Great slice!','Wow!','You did it!']);
+ let msg=pick(['Super!','Yay!',mode==='balloon'?'Great pop!':'Great slice!','Wow!','You did it!']);
  if(streak%3===0&&level()<MAX_LEVEL){save.level[mode]++;msg='Level up! 🏆';if(mode!=='quiz')tune([523,659,784,1047,784,1047]);for(let i=0;i<5;i++)burst(rnd(0,W),rnd(H*.2,H*.6),pick(['#ffd23f','#ff5d73','#fff']),18);wait=2.6}
  $('cheer').textContent='🐵 '+msg;speak(mode==='quiz'?'Yay! That’s correct!':msg);hud();
  try{localStorage.setItem('sl',JSON.stringify(save))}catch(e){}
 }
 let over;
 function oops(){streak=0;cur.done=true;wait=0;fruits=[];$('pics').style.display='none';$('cheer').textContent='Better luck next time!';if(mode==='quiz')speak('No, that’s not correct. Better luck next time');else{tune([220,165]);speak('Better luck next time')}hud();over=setTimeout(()=>$('home').onclick(),3500)}
+function popSound(){try{
+ ac=ac||new AudioContext();ac.resume();
+ const len=Math.round(ac.sampleRate*.12),buf=ac.createBuffer(1,len,ac.sampleRate),data=buf.getChannelData(0);
+ for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/len,4);
+ const source=ac.createBufferSource(),gain=ac.createGain();source.buffer=buf;gain.gain.value=.25;source.connect(gain).connect(ac.destination);source.start();
+ }catch(e){}}
 function hit(a,b){
  for(const f of fruits){
   if(cur.done)return;
   const dx=b.x-a.x,dy=b.y-a.y,t=Math.max(0,Math.min(1,((f.x-a.x)*dx+(f.y-a.y)*dy)/(dx*dx+dy*dy||1)));
-  if(Math.hypot(f.x-a.x-t*dx,f.y-a.y-t*dy)>f.r)continue;
-  if(f.v===cur.ans){for(const s of[-1,1])bits.push({x:f.x,y:f.y,r:f.r,c:f.c,s,vx:s*110,vy:-150,a:0});win(f.x,f.y,f.c);fruits=[]}
-  else if(f.shake<=0){f.shake=.7;oops()}
+  if(f.balloon){if(Math.hypot((f.x-b.x)/f.r,(f.y-b.y)/(f.r*1.22))>1)continue;}
+  else if(Math.hypot(f.x-a.x-t*dx,f.y-a.y-t*dy)>f.r)continue;
+  if(f.v===cur.ans){if(f.balloon){popSound();burst(f.x,f.y,f.c,32);win(f.x,f.y,f.c);fruits=[];return;}for(const s of[-1,1])bits.push({x:f.x,y:f.y,r:f.r,c:f.c,s,vx:s*110,vy:-150,a:0});win(f.x,f.y,f.c);fruits=[]}
+  else if(f.shake<=0){if(f.balloon){popSound();burst(f.x,f.y,f.c,15);}f.shake=.7;oops()}
  }
 }
 let down=null;
 const pt=e=>{const b=cv.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top,t:performance.now()}};
-cv.onpointerdown=e=>{down=pt(e);trail=[down];hit(down,down)};
+cv.onpointerdown=e=>{const p=pt(e);if(mode==='balloon'){down=null;trail=[];hit(p,p);return;}down=p;trail=[down];hit(down,down)};
 cv.onpointermove=e=>{if(!down)return;const p=pt(e);hit(down,p);down=p;trail.push(p)};
 cv.onpointerup=cv.onpointercancel=()=>down=null;
 function circle(f){x.fillStyle=f.c;if(f.q){x.fillRect(-f.r,-f.r/2,f.r*2,f.r);return}x.beginPath();if(f.s)x.arc(0,0,f.r,f.s<0?1.57:-1.57,f.s<0?4.71:1.57);else x.arc(0,0,f.r,0,7);x.fill()}
+function drawBalloon(f,now){
+ const {top,bottom}=balloonBounds(f.r);
+ if(f.y<top)f.y=bottom;
+ f.x=f.baseX+Math.sin(now/680+f.phase)*Math.min(7,f.r*.15);
+ const r=f.r;x.save();x.translate(f.x,f.y);
+ // Curled balloon string, knot, glossy coloured body and large number.
+ x.strokeStyle='#526680';x.lineWidth=2.2;x.beginPath();x.moveTo(0,r*1.18);x.bezierCurveTo(-r*.35,r*1.4,r*.4,r*1.68,0,r*2.02);x.stroke();
+ x.fillStyle=f.c;x.beginPath();x.moveTo(0,r*1.12);x.lineTo(-r*.18,r*1.35);x.lineTo(r*.18,r*1.35);x.closePath();x.fill();
+ x.beginPath();x.ellipse(0,0,r,r*1.22,0,0,Math.PI*2);x.fill();
+ x.strokeStyle='rgba(20,35,70,.12)';x.lineWidth=2;x.stroke();
+ x.fillStyle='rgba(255,255,255,.55)';x.beginPath();x.ellipse(-r*.33,-r*.56,r*.18,r*.36,-.42,0,Math.PI*2);x.fill();
+ x.fillStyle='white';x.beginPath();x.ellipse(0,r*.04,r*.73,r*.52,0,0,Math.PI*2);x.fill();
+ x.fillStyle='#12355b';x.font=`bold ${r*.82}px Trebuchet MS,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(f.v,0,r*.06);x.restore();
+}
 let prev=performance.now();
 function loop(now){
  const dt=Math.min(.033,(now-prev)/1000);prev=now;x.clearRect(0,0,W,H);
  for(const f of fruits){
   f.vy+=f.g*dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.shake-=dt;
+  if(f.balloon){drawBalloon(f,now);continue;}
   x.save();x.translate(f.x+(f.shake>0?Math.sin(now/30)*9:0),f.y);circle(f);
   x.fillStyle='#2f8f4e';x.beginPath();x.ellipse(10,-f.r,16,8,-.6,0,7);x.fill();
   x.fillStyle='#fff';x.beginPath();x.arc(0,0,f.r*.68,0,7);x.fill();
   x.fillStyle='#12355b';x.font=`bold ${f.r*.8}px Trebuchet MS,sans-serif`;x.textAlign='center';x.textBaseline='middle';x.fillText(f.v,0,3);x.restore();
  }
- if(fruits.length&&fruits.every(f=>f.vy>0&&f.y>H+f.r)){launch(mix(fruits.map(f=>f.v)));speak(spoken)}
+ if(mode!=='balloon'&&fruits.length&&fruits.every(f=>f.vy>0&&f.y>H+f.r)){launch(mix(fruits.map(f=>f.v)));speak(spoken)}
  for(const b of bits){b.vy+=520*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=dt*3*(b.s||1);x.save();x.translate(b.x,b.y);x.rotate(b.a);circle(b);x.restore()}
  bits=bits.filter(b=>b.y<H+90);
  trail=trail.filter(p=>now-p.t<160);
@@ -204,7 +253,7 @@ requestAnimationFrame(loop);
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;streak=miss=0;$('start').style.display='none';size();make()});
 $('home').onclick=()=>{clearTimeout(over);fruits=[];bits=[];wait=0;$('pics').style.display='none';$('cheer').textContent='';$('start').style.display='flex'};
 $('say').onclick=()=>speak(spoken);
-$('reset').onclick=()=>{save={stars:0,level:{slice:1,add:1,quiz:1}};streak=miss=0;questionHistory={};last='';try{localStorage.removeItem('sl');localStorage.removeItem('slQuestionsV2')}catch(e){}$('reset').textContent='✅ Back to level 1';setTimeout(()=>$('reset').textContent='🔄 Start again from level 1',1500)};
+$('reset').onclick=()=>{save={stars:0,level:{slice:1,add:1,quiz:1,balloon:1}};streak=miss=0;questionHistory={};last='';try{localStorage.removeItem('sl');localStorage.removeItem('slQuestionsV2')}catch(e){}$('reset').textContent='✅ Back to level 1';setTimeout(()=>$('reset').textContent='🔄 Start again from level 1',1500)};
 </script>
 </body>
 </html>
