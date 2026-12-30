@@ -98,10 +98,6 @@ function questionBank(m,L){
   if(L>=3){for(let n=1;n<=max-2;n++)add(`${n}, ?, ${n+2}`,n+1,{say:`What number comes between ${n} and ${n+2}?`});for(let i=0;i<24;i++)add(`${letter(i)}, ?, ${letter(i+2)}`,letter(i+1),{say:`What letter comes between ${letter(i)} and ${letter(i+2)}?`})}
   if(L>=5)for(const step of (L<7?[2]:L<9?[2,5]:[2,3,5,10]))for(let n=1;n+3*step<=max;n++)add(`${n}, ${n+step}, ${n+2*step}, ?`,n+3*step,{say:`What comes next: ${n}, ${n+step}, ${n+2*step}?`,step});
   if(L>=7)for(const step of (L<9?[2,5]:[2,3,5,10]))for(let n=1+3*step;n<=max;n++)add(`${n}, ${n-step}, ${n-2*step}, ?`,n-3*step,{say:`What comes next: ${n}, ${n-step}, ${n-2*step}?`,step});
- }else if(m==='balloon'){
-  const ranges=[[1,5],[2,7],[3,9],[4,10],[5,12],[6,14],[8,16],[10,18],[12,20],[15,25]];
-  const [lo,hi]=ranges[L-1];
-  for(let n=lo;n<=hi;n++)add(`Pop ${n} balloon${n===1?'':'s'}!`,n,{say:`Pop ${n} balloon${n===1?'':'s'}. Count as you go!`});
  }else if(m==='add'){
   const max=[8,10,12,15,18,20,24,28,35,40][L-1];
   for(let a=1;a<max;a++)for(let b=a;a+b<=max;b++){
@@ -131,7 +127,27 @@ function questionBank(m,L){
  }
  return bank;
 }
+function nextBalloonQuestion(L){
+ // A persistent high-water mark makes every target different, even after Level 10.
+ const key='balloon:lastTarget',floor=L*5;
+ let previous=Number(questionHistory[key])||0;
+ if(!previous){
+  // Preserve count history from earlier releases when upgrading.
+  for(const [k,items] of Object.entries(questionHistory)){
+   if(!k.startsWith('balloon:')||!Array.isArray(items))continue;
+   for(const text of items){
+    const match=String(text).match(/^Pop (\d+) balloons?!$/);
+    if(match)previous=Math.max(previous,Number(match[1]));
+   }
+  }
+ }
+ const ans=previous?Math.max(floor,previous+rnd(1,2)):floor;
+ questionHistory[key]=ans;
+ try{localStorage.setItem('slQuestionsV2',JSON.stringify(questionHistory))}catch(e){}
+ return {q:`Pop ${ans} balloon${ans===1?'':'s'}!`,ans,say:`Pop ${ans} balloon${ans===1?'':'s'}. Count as you go!`};
+}
 function nextQuestion(m,L){
+ if(m==='balloon')return nextBalloonQuestion(L);
  const bank=questionBank(m,L),key=m+':'+L,used=new Set(Array.isArray(questionHistory[key])?questionHistory[key]:[]);
  let available=bank.filter(o=>!used.has(o.q));
  if(!available.length){used.clear();available=bank.filter(o=>o.q!==last)}
